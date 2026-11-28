@@ -221,6 +221,7 @@ body.embed{padding-left:8px; padding-right:8px;}
         </div>
         <div class="legendrow">
           <label class="toggle"><input type="checkbox" id="toggleRaw" checked><span class="dot" style="background:var(--raw)"></span><span id="rawLabel">Weekly close</span></label>
+          <label class="toggle" title="150-day simple moving average of the closes on this tab (150 trading days; on coarser tabs a 210-calendar-day mean). Real tabs use the real series. Hidden on tabs coarser than weekly."><input type="checkbox" id="toggleMA" checked><span class="dot" style="background:#7c3aed"></span><span id="maLabel">150-day MA</span></label>
           <label class="toggle" id="pivALabelWrap"><input type="checkbox" id="toggle3" checked><span class="dot" style="background:var(--p3)"></span><span id="pivALabel">3% pivots</span></label>
           <label class="toggle" id="pivBLabelWrap" style="display:none"><input type="checkbox" id="toggle5" checked><span class="dot" style="background:var(--p5)"></span><span id="pivBLabel">5% pivots</span></label>
           <label class="toggle" id="ruleTagWrap" title="Neely Chapter 3: Retracement Rule of every monowave (m2/m1 and m0/m1 found with the Rules of Observation), e.g. R-2a. RN = Rule of Neutrality candidate (flatter than 45° on a square-fitted chart)"><input type="checkbox" id="toggleRules"><span class="dot" style="background:#92400e"></span><span>Rules (Ch.3)</span></label>
@@ -2154,6 +2155,7 @@ function yTickValues(){
 // slope is $ per ms; lineY(ln,t) = ln.anchor.v + ln.slope*(t-ln.anchor.t)
 // endA/endB are the two (draggable) finite extents of the segment, as time values
 let showRaw=true, show3=true, show5=false, redOnly=false;
+let showMA=true;
 let mode="idle"; // idle | trend | parallel | highlight | box | level | pan
 let pendingPoint=null; // first click of a new trendline or highlight
 let lines=[];
@@ -2378,6 +2380,23 @@ function syncSize(){
   }
   return false;
 }
+// 150-day simple moving average of the closes on the active tab (trading days where bars are daily or finer, 210 calendar days on 2-3 day / weekly tabs)
+function maSeries(raw){
+  const n = raw.t.length; if(n<20) return null;
+  const dts = []; for(let i=1;i<n;i++) dts.push(raw.t[i]-raw.t[i-1]); dts.sort((x,y)=>x-y);
+  const med = dts[Math.floor(dts.length/2)], DAY = 86400000;
+  if(med>8*DAY) return null;
+  const T = [], V = [];
+  if(med<=1.2*DAY){            // daily or finer: one close per calendar date (the last bar of the day), exact 150 closes
+    const dc = []; for(let i=0;i<n;i++){ const k = Math.floor(raw.t[i]/DAY); if(dc.length && dc[dc.length-1].k===k){ dc[dc.length-1].t = raw.t[i]; dc[dc.length-1].v = raw.v[i]; } else dc.push({k, t:raw.t[i], v:raw.v[i]}); }
+    let sum = 0;
+    for(let i=0;i<dc.length;i++){ sum += dc[i].v; if(i>=150) sum -= dc[i-150].v; if(i>=149){ T.push(dc[i].t); V.push(sum/150); } }
+  } else {                     // 2-3 day or weekly bars: mean of the bars in the last 210 calendar days
+    let j = 0, sum = 0;
+    for(let i=0;i<n;i++){ sum += raw.v[i]; while(raw.t[j] <= raw.t[i]-210*DAY){ sum -= raw.v[j]; j++; } if(raw.t[i]-raw.t[0] >= 210*DAY){ T.push(raw.t[i]); V.push(sum/(i-j+1)); } }
+  }
+  return T.length ? {t:T, v:V} : null;
+}
 function render(){
   syncSize();
   if(squareTabs[activeTab] && (!yOverride[activeTab] || yOverride._key !== W+"x"+H+activeTab+isLog()+squareTabs[activeTab])) fitSquare();
@@ -2574,6 +2593,15 @@ function render(){
     for(let i=0;i<activeRaw.t.length;i++) pts += sx(activeRaw.t[i])+","+sy(activeRaw.v[i])+" ";
     g.appendChild(el("polyline",{points:pts.trim(),fill:"none",stroke:"var(--raw)","stroke-width":1.4,"vector-effect":"non-scaling-stroke"}));
   }
+
+  const maLab = document.getElementById("maLabel"), maBox = document.getElementById("toggleMA");
+  { const ma = maSeries(activeRaw);
+    if(maLab){ maLab.textContent = ma ? "150-day MA "+(Math.round(ma.v[ma.v.length-1]*10)/10).toLocaleString("en-US",{minimumFractionDigits:1,maximumFractionDigits:1}) : "150-day MA (n/a on this tab)"; }
+    if(maBox) maBox.disabled = !ma;
+    if(showMA && ma){
+      let pts = ""; for(let i=0;i<ma.t.length;i++) pts += sx(ma.t[i])+","+sy(ma.v[i])+" ";
+      g.appendChild(el("polyline",{points:pts.trim(),fill:"none",stroke:"#7c3aed","stroke-width":1.8,"stroke-dasharray":"7 3","vector-effect":"non-scaling-stroke"}));
+    } }
 
   const REJECT_COLOR = "#e04a47";
   const UNCONFIRMED_COLOR = "#1a1a1a";
@@ -3494,6 +3522,7 @@ btnClear.addEventListener("click", ()=>{
 });
 
 document.getElementById("toggleRaw").addEventListener("change", e=>{ showRaw=e.target.checked; render(); });
+document.getElementById("toggleMA").addEventListener("change", e=>{ showMA=e.target.checked; render(); });
 document.getElementById("toggle3").addEventListener("change", e=>{ show3=e.target.checked; render(); });
 document.getElementById("toggle5").addEventListener("change", e=>{ show5=e.target.checked; render(); });
 document.getElementById("toggleRedOnly").addEventListener("change", e=>{ redOnly=e.target.checked; render(); });
