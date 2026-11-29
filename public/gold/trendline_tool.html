@@ -2961,20 +2961,40 @@ function getCss(varName){
   return getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
 }
 
+// where two drawn lines meet (apex), in the geometry of the active tab: straight on a linear, LOG (semi-log) or LL (log-log) chart
+function lineMeets(l1, l2){
+  const DAYMS = 86400000, t0 = isXLog() ? LL_MINT+DAYMS : Date.UTC(1990,0,1), t1 = Math.min(panBounds[1], Date.UTC(2050,0,1));
+  const f = t=>lineY(l1,t)-lineY(l2,t), ref = Math.max(l1.endA,l1.endB,l2.endA,l2.endB); let best = null, pt = t0, pf = f(t0);
+  for(let t=t0+2*DAYMS; t<=t1; t+=2*DAYMS){ const ft = f(t);
+    if(isFinite(pf) && isFinite(ft) && (pf<=0) !== (ft<=0)){ let lo = pt, hi = t; for(let k=0;k<40;k++){ const m = (lo+hi)/2; if((f(m)<=0)===(pf<=0)) lo = m; else hi = m; }
+      const tm = (lo+hi)/2, v = lineY(l1,tm); if(v>0 && isFinite(v) && (!best || Math.abs(tm-ref)<Math.abs(best.t-ref))) best = {t:tm, v}; }
+    pt = t; pf = ft; }
+  return best;
+}
 function renderReadout(){
   const box = document.getElementById("readout");
   const ln = lines.find(l=>l.id===selectedId);
   if(!ln){ box.innerHTML = "No trendline selected."; return; }
-  const slopeWeek = ln.slope*7*86400000;
   let html = `<div><b>${ln.label}</b></div>`;
   html += `<div>${fmtDate(Math.min(ln.endA,ln.endB))} → ${fmtDate(Math.max(ln.endA,ln.endB))}</div>`;
-  html += `<div>Slope: <b>${slopeWeek.toFixed(2)}</b> $/week</div>`;
+  const p2 = lineP2(ln), a = ln.anchor, YRMS = 365.25*86400000;
+  if(isXLog() && a.v>0 && p2.v>0 && tauT(p2.t)!==tauT(a.t)){
+    html += `<div>Log-log exponent: <b>${(Math.log(p2.v/a.v)/(tauT(p2.t)-tauT(a.t))).toFixed(3)}</b> (price ∝ (years since 2001 + 0.5) to this power)</div>`;
+  } else if(isLog() && a.v>0 && p2.v>0 && p2.t!==a.t){
+    html += `<div>Slope: <b>${((Math.exp(Math.log(p2.v/a.v)/(p2.t-a.t)*YRMS)-1)*100).toFixed(1)}%</b> per year (semi-log)</div>`;
+  } else {
+    html += `<div>Slope: <b>${(ln.slope*7*86400000).toFixed(2)}</b> $/week</div>`;
+  }
   if(ln.parallel){
     const offset = ln.parallel.anchor.v - lineY(ln, ln.parallel.anchor.t);
-    html += `<div>Channel width: <b>${Math.abs(offset).toFixed(2)}</b> USD</div>`;
+    html += (isLog()||isXLog()) && lineY(ln, ln.parallel.anchor.t)>0
+      ? `<div>Channel width: <b>${(Math.abs(ln.parallel.anchor.v/lineY(ln, ln.parallel.anchor.t)-1)*100).toFixed(1)}%</b> of price</div>`
+      : `<div>Channel width: <b>${Math.abs(offset).toFixed(2)}</b> USD</div>`;
   } else {
     html += `<div style="opacity:.75">No parallel yet — click "Add parallel" then a third pivot.</div>`;
   }
+  const others = lines.filter(l=>l.id!==ln.id && (l.tab ? l.tab===activeTab : true));
+  others.forEach(o=>{ const m = lineMeets(ln, o); if(m) html += `<div>Meets <span style="color:${o.color}">●</span> ${o.label}: <b>${fmtDate(m.t)}</b> at <b>${m.v.toFixed(0)}</b></div>`; });
   box.innerHTML = html;
 }
 
