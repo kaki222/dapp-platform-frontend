@@ -257,6 +257,7 @@ body.embed{padding-left:8px; padding-right:8px;}
             <button id="btnPan" title="Pan: drag to shift the date range (scroll zooms)">✋</button>
             <button id="btnReset" title="Reset view">⟲</button>
             <button id="btnLog" title="Log / linear price axis (Neely-style semi-log) for this timeframe" style="font-size:.78rem;font-weight:700">LOG</button>
+            <button id="btnLL" title="Log-log: put TIME on a log axis too (tau = ln(years since Jan 2001 + 0.5)), so price AND time compress, with price on LOG. Trendlines are straight on screen (power-law). Per timeframe; the square / 45° views are for linear time and switch off. Click again for a linear time axis" style="font-size:.7rem;font-weight:700">LL</button>
             <button id="btnBig" title="Bigger chart: click to cycle normal → wide (side panel hidden) → wide and tall" style="font-size:.95rem;font-weight:700">⤢</button>
             <button id="btnSplit" title="Split screen: study two timeframes at once. When split, click again to merge back to one window">◫</button>
           </div>
@@ -1944,6 +1945,12 @@ let yOverride = {};  // {[tab]: [lo,hi]} fixed price range while the square fit 
 let ray45Tabs = {}; // {[tab]: true} tabs showing the 45-degree ray from the Neely start (26-Sep-2022, 1632.15)
 let logTabs = {}; // {[tab]: true} tabs shown on a logarithmic (semi-log, Neely-style) price axis
 function isLog(){ return !!logTabs[activeTab]; }
+// LOG-LOG: time on a log axis too, tau = ln(years since 1 Jan 2001 + 0.5) (same time scale as the log-log & retracement window), so time compresses toward the present the way price does on LOG
+let xLogTabs = {};
+const LL_T0 = Date.UTC(2001,0,1), LL_YR = 365.25*86400000, LL_MINT = LL_T0 - 0.45*LL_YR;
+function isXLog(){ return !!xLogTabs[activeTab]; }
+function tauT(t){ return Math.log(Math.max((t-LL_T0)/LL_YR+0.5, 0.02)); }
+function untauT(u){ return LL_T0 + (Math.exp(u)-0.5)*LL_YR; }
 
 // ---------- tabs: weekly (full history) | intraday 12h | intraday 4h | monthly (H-L, 2001–2026) | daily (H-L, 2017–2026) ----------
 let activeTab = __EMBED || "weekly"; // "weekly" | "intraday" | "intraday4h" | "monthly" | "daily"
@@ -2116,12 +2123,16 @@ function recomputeYDomain(){
   }
 }
 
-function sx(t){ return plot.x + (t-xDomain[0])/(xDomain[1]-xDomain[0]) * plot.w; }
+function sx(t){
+  if(isXLog()){ const u0 = tauT(xDomain[0]); return plot.x + (tauT(t)-u0)/(tauT(xDomain[1])-u0) * plot.w; }
+  return plot.x + (t-xDomain[0])/(xDomain[1]-xDomain[0]) * plot.w; }
 function sy(v){
   if(isLog() && v>0 && yDomain[0]>0) return plot.y + plot.h - (Math.log(v)-Math.log(yDomain[0]))/(Math.log(yDomain[1])-Math.log(yDomain[0])) * plot.h;
   return plot.y + plot.h - (v-yDomain[0])/(yDomain[1]-yDomain[0]) * plot.h;
 }
-function invX(px){ return xDomain[0] + (px-plot.x)/plot.w * (xDomain[1]-xDomain[0]); }
+function invX(px){
+  if(isXLog()){ const u0 = tauT(xDomain[0]); return untauT(u0 + (px-plot.x)/plot.w * (tauT(xDomain[1])-u0)); }
+  return xDomain[0] + (px-plot.x)/plot.w * (xDomain[1]-xDomain[0]); }
 function invY(py){
   const f = (plot.y+plot.h-py)/plot.h;
   if(isLog() && yDomain[0]>0) return Math.exp(Math.log(yDomain[0]) + f*(Math.log(yDomain[1])-Math.log(yDomain[0])));
@@ -2202,10 +2213,14 @@ function logSlope(ln){
   return Math.log(p2.v/ln.anchor.v)/(p2.t-ln.anchor.t);
 }
 function lineY(ln, t){
+  if(isXLog()){ const a = ln.anchor, p2 = lineP2(ln), ua = tauT(a.t), u2 = tauT(p2.t);
+    if(u2!==ua){ if(isLog() && a.v>0 && p2.v>0) return a.v*Math.exp(Math.log(p2.v/a.v)/(u2-ua)*(tauT(t)-ua)); return a.v + (p2.v-a.v)/(u2-ua)*(tauT(t)-ua); } }
   if(isLog()){ const sl = logSlope(ln); if(sl!==null) return ln.anchor.v*Math.exp(sl*(t-ln.anchor.t)); }
   return ln.anchor.v + ln.slope*(t-ln.anchor.t);
 }
 function parY(ln, t){
+  if(isXLog()){ const a = ln.anchor, p2 = lineP2(ln), ua = tauT(a.t), u2 = tauT(p2.t), pa = ln.parallel.anchor, up = tauT(pa.t);
+    if(u2!==ua){ if(isLog() && a.v>0 && p2.v>0 && pa.v>0) return pa.v*Math.exp(Math.log(p2.v/a.v)/(u2-ua)*(tauT(t)-up)); return pa.v + (p2.v-a.v)/(u2-ua)*(tauT(t)-up); } }
   if(isLog()){ const sl = logSlope(ln); if(sl!==null && ln.parallel.anchor.v>0) return ln.parallel.anchor.v*Math.exp(sl*(t-ln.parallel.anchor.t)); }
   return ln.parallel.anchor.v + ln.slope*(t-ln.parallel.anchor.t);
 }
@@ -2228,6 +2243,7 @@ function loadState(){
       if(Array.isArray(parsed.compactMarks)) compactMarks=parsed.compactMarks;
       if(Array.isArray(parsed.strips)) strips=parsed.strips;
       if(parsed.logTabs && typeof parsed.logTabs==="object") logTabs=parsed.logTabs;
+      if(parsed.xLogTabs && typeof parsed.xLogTabs==="object") xLogTabs=parsed.xLogTabs;
       if(parsed.ray45Tabs && typeof parsed.ray45Tabs==="object") ray45Tabs=parsed.ray45Tabs;
       if(parsed.squareTabs && typeof parsed.squareTabs==="object") squareTabs=parsed.squareTabs;
       if(parsed.squareEnd && typeof parsed.squareEnd==="object") squareEnd=parsed.squareEnd;
@@ -2252,7 +2268,7 @@ function loadState(){
   }catch(e){}
 }
 function saveState(){
-  try{ localStorage.setItem("goldTrendlines_v3", JSON.stringify({lines, highlights, cyanHighlights, boxes, pauseBoxes, levels, pivotMarks, rejectedMono, forecasts, compactMarks, strips, logTabs, ray45Tabs, squareTabs, square2Tabs, squareEnd, squareStart, ndSquares, idSeq, hotSeq})); }catch(e){}
+  try{ localStorage.setItem("goldTrendlines_v3", JSON.stringify({lines, highlights, cyanHighlights, boxes, pauseBoxes, levels, pivotMarks, rejectedMono, forecasts, compactMarks, strips, logTabs, xLogTabs, ray45Tabs, squareTabs, square2Tabs, squareEnd, squareStart, ndSquares, idSeq, hotSeq})); }catch(e){}
 }
 loadState();
 
@@ -2433,7 +2449,17 @@ function render(){
   }
   }
   // x axis ticks: spacing chosen from the real pixel width so labels never collide
-  {
+  if(isXLog()){
+    const lo = xDomain[0], hi = xDomain[1], spanY = (hi-lo)/LL_YR, ticks = [], minGap = 56;
+    const cands = [];
+    if(spanY < 4){ const d0 = new Date(lo); let y = d0.getUTCFullYear(), m = d0.getUTCMonth();
+      for(let g=0; g<120; g++){ const t = Date.UTC(y,m,1); if(t>hi) break; if(t>=lo) cands.push({t, pr: m===0?0:(m%3===0?1:2), txt: m===0 ? String(y) : new Date(t).toLocaleDateString('en-GB',{month:'short',year:'2-digit',timeZone:'UTC'})}); m++; if(m>=12){ m=0; y++; } } }
+    else { for(let y=new Date(lo).getUTCFullYear(); y<=new Date(hi).getUTCFullYear()+1; y++){ const t = Date.UTC(y,0,1); if(t>=lo && t<=hi) cands.push({t, pr: y%10===0?0:(y%5===0?1:(y%2===0?2:3)), txt:String(y)}); } }
+    [0,1,2,3].forEach(pr=>{ cands.filter(c=>c.pr===pr).forEach(c=>{ const x = sx(c.t); if(x<plot.x+8 || x>plot.x+plot.w-8) return; if(ticks.every(k=>Math.abs(sx(k.t)-x)>=minGap)) ticks.push(c); }); });
+    ticks.forEach(tk=>{ const x = sx(tk.t);
+      svg.appendChild(el("line",{x1:x,x2:x,y1:plot.y,y2:plot.y+plot.h,stroke:"var(--grid)","stroke-width":1}));
+      const t = el("text",{x:x,y:plot.y+plot.h+16,"text-anchor":"middle","class":"axis-label"}); t.textContent = tk.txt; svg.appendChild(t); });
+  } else {
     const msPerPx = (xDomain[1]-xDomain[0]) / plot.w;
     const minPx = 78;                                    // room for one label ("Nov 26", "14 Nov")
     const needMs = minPx * msPerPx, needDays = needMs/86400000;
@@ -4382,6 +4408,8 @@ document.getElementById("ruleMin").addEventListener("input", e=>{ ruleMinPct = +
 const DAILY_ANCHOR = toTime("2025-02-03");
 
 function defaultDomainFor(tab){
+  if(xLogTabs[tab]){ const sv = activeTab; activeTab = tab; const r = rawSeries(); activeTab = sv;
+    return [Math.max(r.t[0]-20*86400000, LL_MINT), Math.min(panBounds[1], r.t[r.t.length-1]+150*86400000)]; }
   if(tab==="weekly") return [fullXDomain[0], fullXDomain[1] + 330*86400000];
   if(tab==="monthly") return fullXDomain.slice();
   if(tab==="yearly") return [yT[0]-3*365*86400000, Math.min(panBounds[1], yT[yT.length-1] + 8*365*86400000)];
@@ -4829,6 +4857,14 @@ svg.addEventListener("wheel", (evt)=>{
   const p = svgPoint(evt);
   const t0 = invX(p.x);
   const factor = evt.deltaY>0 ? 1.15 : 1/1.15;
+  if(isXLog()){
+    const u0 = tauT(xDomain[0]), u1 = tauT(xDomain[1]), span = u1-u0, ratio = (p.x-plot.x)/plot.w, uc = u0 + ratio*span;
+    const uMin = tauT(LL_MINT), uMax = tauT(panBounds[1]);
+    let ns = Math.min(span*factor, uMax-uMin); ns = Math.max(ns, 0.004);
+    let lo = uc - ratio*ns, hi = lo + ns;
+    if(lo<uMin){ lo = uMin; hi = lo+ns; } if(hi>uMax){ hi = uMax; lo = hi-ns; }
+    xDomain = [untauT(lo), untauT(hi)]; render(); return;
+  }
   let newSpan = (xDomain[1]-xDomain[0]) * factor;
   const panSpan = panBounds[1]-panBounds[0];
   newSpan = Math.min(newSpan, panSpan);
@@ -4851,6 +4887,7 @@ svg.addEventListener("wheel", (evt)=>{
 }, {passive:false});
 // aspect lock: while the square fit or the 45° ray is on, zoom and pan move both axes together so the 45° line stays 45°
 function aspectLock(){
+  if(isXLog()) return false;   // the square / 45° views are for a linear time axis
   if(!(squareTabs[activeTab] || ray45Tabs[activeTab])) return false;
   if(!yOverride[activeTab]){
     yOverride[activeTab] = yDomain.slice();
@@ -4873,6 +4910,11 @@ window.addEventListener("mousemove", (evt)=>{
   if(!dragStart) return;
   const p = svgPoint(evt);
   const dxPx = p.x-dragStart.x;
+  if(isXLog()){
+    const a0 = tauT(dragDomainStart[0]), a1 = tauT(dragDomainStart[1]), sp = a1-a0, du = -dxPx/plot.w*sp, uMin = tauT(LL_MINT), uMax = tauT(panBounds[1]);
+    let lo = a0+du, hi = a1+du; if(lo<uMin){ lo = uMin; hi = lo+sp; } if(hi>uMax){ hi = uMax; lo = hi-sp; }
+    xDomain = [untauT(lo), untauT(hi)]; render(); return;
+  }
   const dt = -dxPx/plot.w * (dragDomainStart[1]-dragDomainStart[0]);
   let lo = dragDomainStart[0]+dt, hi = dragDomainStart[1]+dt;
   const span = dragDomainStart[1]-dragDomainStart[0];
@@ -5074,8 +5116,13 @@ window.addEventListener("storage", e=>{
 
 // ---- split screen: two panes (iframes of this same page). ONE shared tool strip + timeframe tabs in the main
 // window drive whichever pane has the focus; each pane shows only its chart. ----
-function refreshLogBtn(){ btnLog.classList.toggle("active", isLog()); }
+function refreshLogBtn(){ btnLog.classList.toggle("active", isLog()); const b = document.getElementById("btnLL"); if(b) b.classList.toggle("active", isXLog()); }
 btnLog.addEventListener("click", ()=>{ logTabs[activeTab] = !logTabs[activeTab]; saveState(); refreshLogBtn(); render(); });
+document.getElementById("btnLL").addEventListener("click", ()=>{
+  const on = !xLogTabs[activeTab]; xLogTabs[activeTab] = on;
+  if(on){ logTabs[activeTab] = true; if(squareTabs[activeTab]){ squareTabs[activeTab] = false; } ray45Tabs[activeTab] = false; delete yOverride[activeTab]; }
+  xDomain = defaultDomainFor(activeTab); saveState(); refreshLogBtn(); if(typeof refreshSquareBtn==="function") refreshSquareBtn(); if(typeof refreshRayBtn==="function") refreshRayBtn(); render();
+});
 const btnBig = document.getElementById("btnBig");
 btnBig.addEventListener("click", ()=>{
   bigLevel = (bigLevel+1)%3;
