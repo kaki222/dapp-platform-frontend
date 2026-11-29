@@ -4310,10 +4310,10 @@ function llNear(ser, ds, isHigh){   // extreme bar within +-12 days of the typed
 function llData(){
   const ser = withTab("twodayreal", rawSeries); if(!ser || !ser.t || ser.t.length<10) return null;
   const pv = withTab("twodayreal", pivotSetA).filter(q=>q && isFinite(q.t) && isFinite(q.v)).sort((a,b)=>a.t-b.t);
-  if(!llFrom || !llTo){   // default swing: the last swing high (highest pivot of the last 3 years) and the lowest pivot of the 2 years before it that is part of the same advance
+  if(!llFrom || !llTo){   // default swing: the last swing high (highest pivot of the last 3 years) and the lowest pivot of the 2.5 years before it (the end of the big triangle's wave e, Oct 2023, not the Feb 2024 low)
     const tEnd = ser.t[ser.t.length-1], recent = pv.filter(q=>q.t>tEnd-3*365.25*864e5);
     if(recent.length){ const hi = recent.reduce((m,q)=>q.v>m.v?q:m, recent[0]);
-      const before = pv.filter(q=>q.t<hi.t && q.t>hi.t-2*365.25*864e5), lo = before.length ? before.reduce((m,q)=>q.v<m.v?q:m, before[0]) : null;
+      const before = pv.filter(q=>q.t<hi.t && q.t>hi.t-2.5*365.25*864e5), lo = before.length ? before.reduce((m,q)=>q.v<m.v?q:m, before[0]) : null;
       if(lo){ llFrom = llDay(lo.t); llTo = llDay(hi.t); } }
   }
   const A = llFrom ? llNear(ser, llFrom, false) : null, B = llTo ? llNear(ser, llTo, true) : null;
