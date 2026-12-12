@@ -2,7 +2,7 @@
   "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
   "headers": [
     {
-      "source": "/((?!gold/|btc/|kpi/|rig/).*)",
+      "source": "/((?!gold/|btc/|usdx/|kpi/|rig/).*)",
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "X-Frame-Options",        "value": "DENY" },
@@ -18,7 +18,7 @@
       ]
     },
     {
-      "source": "/(gold|btc)/(.*)",
+      "source": "/(gold|btc|usdx)/(.*)",
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "X-Frame-Options",        "value": "SAMEORIGIN" },
