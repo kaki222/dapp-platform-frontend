@@ -1260,7 +1260,7 @@ Create Project
                 {/* Sub-tabs */}
                 <div className="tabs is-toggle is-small mb-4">
                   <ul>
-                    {['feed', 'providers', 'publish', 'register', 'gold', 'btc'].map(t => (
+                    {['feed', 'providers', 'publish', 'register', 'gold', 'btc', 'usdx'].map(t => (
                       <li key={t} className={tradingSubTab === t ? 'is-active' : ''}>
                         <a onClick={() => setTradingSubTab(t)} style={{ color: tradingSubTab === t ? '#fff' : '#aaa' }}>
                           {t === 'feed'      && '📡 Signal Feed'}
@@ -1269,6 +1269,7 @@ Create Project
                           {t === 'register'  && '🎯 Become Provider'}
                           {t === 'gold'      && '🪙 Gold Tool'}
                           {t === 'btc'       && '₿ BTC Tool'}
+                          {t === 'usdx'      && '💵 USDX Tool'}
                         </a>
                       </li>
                     ))}
@@ -1569,6 +1570,17 @@ Create Project
                     <iframe
                       src="/btc/trendline_tool.html"
                       title="BTC Wave Trendline Tool"
+                      style={{ width: '100%', height: '1150px', border: 'none', background: '#f7f5f1' }}
+                    />
+                  </div>
+                )}
+
+                {/* USDX Wave Trendline Tool (static page served from /public/usdx) */}
+                {tradingSubTab === 'usdx' && (
+                  <div className="box" style={{ background: '#16213e', border: '1px solid #0f3460', padding: 0, overflow: 'hidden' }}>
+                    <iframe
+                      src="/usdx/trendline_tool.html"
+                      title="USDX Wave Trendline Tool"
                       style={{ width: '100%', height: '1150px', border: 'none', background: '#f7f5f1' }}
                     />
                   </div>
