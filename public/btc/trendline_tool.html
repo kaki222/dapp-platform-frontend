@@ -1714,19 +1714,23 @@ const NEELY3 = (function(){
       const ret = [b/a, c/b, d/c, e/d], n50 = ret.filter(r=>r>=0.5).length;
       this.add("T50","5-25","three of the four retracing waves (b, c, d, e) retrace at least 50% of the wave before", n50>=3, true, "b "+pc(ret[0])+"% · c "+pc(ret[1])+"% · d "+pc(ret[2])+"% · e "+pc(ret[3])+"% (Running Triangles may miss this)");
       this.add("TE","5-28","wave e is the smallest wave of the Triangle, by price", e<=Math.min(a,b,c,d), true, "e = "+f(e)+" · smallest of a-d = "+f(Math.min(a,b,c,d)));
-      // trendlines: through the ends of b and d, and through the ends of a and c
-      const sl = (A,B)=>(B.v-A.v)/(B.t-A.t), sbd = sl(P(2),P(4)), sac = sl(P(1),P(3));
+      // Neely 12-17 (Fig 12-18): base line b-d is fixed; the opposite line may be a-c (most common), c-e (frequent) or a-e (rare)
+      const sl = (A,B)=>(B.v-A.v)/(B.t-A.t), sbd = sl(P(2),P(4));
       const at = (A,s,t)=>A.v+s*(t-A.t), t2 = P(2).t, t5 = P(5).t;
-      const gap = t=>{ const g = at(P(2),sbd,t)-at(P(1),sac,t); return dir<0 ? g : -g; };
-      const g2 = gap(t2), g5 = gap(t5);
-      this.add("TC","5-24 lines","the two trendlines converge and have not crossed by the end of wave e", g2>g5 && g5>0, true, "gap between the lines "+f(g2)+" at the end of b → "+f(g5)+" at the end of e");
+      const OPP = {ac:[1,3,"a–c"], ce:[3,5,"c–e"], ae:[1,5,"a–e"]};
+      const gapOf = (o,t)=>{ const A = P(o[0]), g = at(P(2),sbd,t)-at(A,sl(A,P(o[1])),t); return dir<0 ? g : -g; };
+      let pick = null; const rep = [];
+      ["ac","ce","ae"].forEach(k=>{ const o = OPP[k], g2 = gapOf(o,t2), g5 = gapOf(o,t5); rep.push(o[2]+" "+f(g2)+" → "+f(g5)); if(!pick && g2>g5 && g5>0) pick = {k:k, o:o, g2:g2, g5:g5, s:sl(P(o[0]),P(o[1]))}; });
+      const sac = pick ? pick.s : sl(P(1),P(3));
+      this.add("TC","12-17 / 5-24 lines","the b–d base line converges with the opposite trendline (a–c, c–e or a–e) without crossing it by the end of wave e", !!pick, true,
+        (pick ? "converges with the "+pick.o[2]+" line · " : "no opposite line converges · ")+"gap at end of b → end of e: "+rep.join(" · "));
       let apexT = null, apexV = null;
-      if(g2>g5){ apexT = t2 + g2/(g2-g5)*(t5-t2); apexV = at(P(2),sbd,apexT); }
-      this.apexT = apexT; this.apexV = apexV; this.lines = {bd:{a:P(2), s:sbd}, ac:{a:P(1), s:sac}};
+      if(pick){ apexT = t2 + pick.g2/(pick.g2-pick.g5)*(t5-t2); apexV = at(P(2),sbd,apexT); }
+      this.apexT = apexT; this.apexV = apexV; this.oppLine = pick ? pick.k : null; this.lines = {bd:{a:P(2), s:sbd}, ac:{a:P(pick?pick.o[0]:1), s:sac}};
       const flat = s=>Math.abs(s*(t5-t2))<0.02*a, sg = s=>flat(s) ? 0 : Math.sign(s), same = sg(sbd)*sg(sac)>0;
       const varn = b<=a ? "Horizontal" : (same ? "Running" : "Irregular"); this.cls = varn;
       this.add("TL","5-28 lines", varn==="Running" ? "Running: both trendlines slope the same way" : "trendlines go in opposite directions (or one is flat)", varn==="Running" ? same : !same, true,
-        "slopes "+(sg(sbd)>0?"up":sg(sbd)<0?"down":"flat")+" (b-d) and "+(sg(sac)>0?"up":sg(sac)<0?"down":"flat")+" (a-c)", "same-direction lines need b longer than a (Running)");
+        "slopes "+(sg(sbd)>0?"up":sg(sbd)<0?"down":"flat")+" (b-d) and "+(sg(sac)>0?"up":sg(sac)<0?"down":"flat")+" ("+(pick?pick.o[2]:"a–c")+")", "same-direction lines need b longer than a (Running)");
       if(varn==="Horizontal"){
         this.add("TD","5-29","wave d is smaller than wave c", d<c, true, "d = "+f(d)+" · c = "+f(c));
         this.add("TE2","5-29","wave e is smaller than wave d", e<d, true, "e = "+f(e)+" · d = "+f(d));
@@ -4140,7 +4144,7 @@ function drawComboOverlay(){
   const tri = c.parts.find(z=>z.lines), dd = tri ? triData() : null;
   if(tri && dd){
     const cc = dd.calc, ap = cc.main, al = cc.alt, T = dd.T, V = dd.V, ln1 = (k,tt,vv,dash,w,op)=>g2.appendChild(el("line",{x1:sx(T[k]),y1:sy(V[k]),x2:sx(tt),y2:sy(vv),stroke:COL,"stroke-width":w||1,"stroke-dasharray":dash||"4 4",opacity:op||0.55}));
-    if(ap){ ln1(1,ap.ta,ap.va); ln1(cc.upFrom,ap.ta,ap.va); } else { ln1(1,T[3],V[3]); const k2 = cc.upFrom===0 ? 2 : 4; ln1(cc.upFrom,T[k2],V[k2]); }
+    if(ap){ ln1(cc.loFrom,ap.ta,ap.va); ln1(cc.upFrom,ap.ta,ap.va); } else { ln1(cc.loFrom,T[cc.loTo],V[cc.loTo]); const k2 = cc.upFrom===0 ? 2 : 4; ln1(cc.upFrom,T[k2],V[k2]); }
     const dot = (q,lab,pos)=>{   // apex marker; pinned to the right edge with an arrow when it lies beyond the visible window
       const ax = sx(q.ta), ay = sy(q.va), inside = ax>=plot.x && ax<=plot.x+plot.w, tl = lab+" "+new Date(q.ta).toISOString().slice(0,10)+" ≈ "+Math.round(q.va).toLocaleString("en-US");
       if(inside){
@@ -4175,7 +4179,8 @@ function drawComboOverlay(){
 }
 
 // ---------- triangle chart: the selected DCombo triangle on its own chart, live (redraws on every pick / data change), with the apex; save as PNG ----------
-let triOpen = false, triUpper = "bd", triAlt = "";
+let triOpen = false, triUpper = "bd", triAlt = "", triLower = "ac";
+const TRI_LO = {ac:[1,3,"a–c"], ce:[3,5,"c–e"], ae:[1,5,"a–e"]};
 function triFmt(n){ return Math.round(n).toLocaleString("en-US"); }
 // apex of a triangle's converging trendlines. Follows the chart: on a LOG chart the lines are straight in log price (as you draw them), otherwise in straight price.
 // upper line = b-d (Neely's base line) or 0-b (start through b); lower line = a-c. altDate = another "a" (e.g. the first higher low) -> a second apex: together they bound the apex ZONE.
@@ -4185,14 +4190,15 @@ function triApexCalc(tp, ser, upper, altDate){
   const mk = (t1,y1,t2,y2)=>({t1:t1, y1:y1, s:(y2-y1)/(t2-t1)});
   const meet = (A,B)=>{ if(A.s===B.s) return null; const t = (B.y1-A.y1+A.s*A.t1-B.s*B.t1)/(A.s-B.s); if(!isFinite(t) || t<=T[5]) return null; return {ta:t, va:g(A.y1+A.s*(t-A.t1))}; };
   const upFrom = upper==="0b" ? 0 : 2, up = upper==="0b" ? mk(T[0],V[0],T[2],V[2]) : mk(T[2],V[2],T[4],V[4]);
-  const main = meet(up, mk(T[1],V[1],T[3],V[3]));
+  const LO = TRI_LO[triLower] || TRI_LO.ac, lf = LO[0], lt = LO[1];
+  const main = meet(up, mk(T[lf],V[lf],T[lt],V[lt]));
   let alt = null;
   if(altDate && ser && ser.t && ser.t.length){
     const t0 = Date.parse(altDate);
     if(isFinite(t0)){ let bi = 0, bd = Infinity; for(let i=0;i<ser.t.length;i++){ const dd = Math.abs(ser.t[i]-t0); if(dd<bd){ bd = dd; bi = i; } }
-      const ap = {t:ser.t[bi], v:ser.v[bi]}, r = meet(up, mk(ap.t,f(ap.v),T[3],V[3])); if(r) alt = {ta:r.ta, va:r.va, a:ap}; }
+      const ap = {t:ser.t[bi], v:ser.v[bi]}, r = meet(up, mk(ap.t,f(ap.v),T[lt],V[lt])); if(r) alt = {ta:r.ta, va:r.va, a:ap}; }
   }
-  return {main:main, alt:alt, upFrom:upFrom, log:lg};
+  return {main:main, alt:alt, upFrom:upFrom, loFrom:lf, loTo:lt, log:lg};
 }
 function triData(){
   if(!cbOn || cbSel<0 || !cbList[cbSel] || cbTab!==activeTab) return null;
@@ -4211,7 +4217,7 @@ function triData(){
     });
   }
   const T = tp.map(q=>q.t), V = tp.map(q=>q.v);
-  const sbd = (V[4]-V[2])/(T[4]-T[2]), sac = (V[3]-V[1])/(T[3]-T[1]);
+  const sbd = (V[4]-V[2])/(T[4]-T[2]), sac = (V[TRI_LO[triLower][1]]-V[TRI_LO[triLower][0]])/(T[TRI_LO[triLower][1]]-T[TRI_LO[triLower][0]]);
   const calc = triApexCalc(tp, ser, triUpper, triAlt), ta = calc.main ? calc.main.ta : null, va = calc.main ? calc.main.va : null;
   const L = [0,1,2,3,4].map(k=>Math.abs(V[k+1]-V[k])), widest = Math.max.apply(null,L), small = Math.min.apply(null,L);
   const after = pivotSetA().filter(q=>q && q.t>T[5]).sort((m,n)=>m.t-n.t), now = after.length ? after[after.length-1] : null;
@@ -4226,14 +4232,15 @@ function renderTriChart(){
     box = document.createElement("div"); box.id = "triBox";
     box.style.cssText = "position:fixed;top:64px;left:50%;transform:translateX(-50%);width:min(1130px,96vw);background:#fff;border:1.5px solid #7e22ce;border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.28);z-index:60;padding:8px 10px 10px";
     box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:10px;flex-wrap:wrap"><b style="color:#7e22ce;font-size:13px" id="triTtl">Triangle chart</b>'
-      +'<span style="font-size:12px" title="Upper trendline: b-d (the book\'s base line) or 0-b (start of the triangle through b). Lower line is a-c.">upper line <select id="triUpper"><option value="bd">b–d</option><option value="0b">0–b</option></select> &nbsp; '
+      +'<span style="font-size:12px" title="Upper trendline: b-d (the book\'s base line) or 0-b (start of the triangle through b). Opposite line: a-c, c-e or a-e (Neely p.12-17).">upper line <select id="triUpper"><option value="bd">b–d</option><option value="0b">0–b</option></select> &nbsp; opposite line <select id="triLower"><option value="ac">a–c (most common)</option><option value="ce">c–e (frequent)</option><option value="ae">a–e (rare)</option></select> &nbsp; '
       +'<span title="A second \'a\' (for example the first higher low after the a pivot). It gives a second apex; the two apexes bound the apex zone (vertical strip) and the support level. Leave empty for a single apex.">alt a <input id="triAlt" type="text" size="11" placeholder="YYYY-MM-DD" style="font-size:12px"></span></span>'
       +'<span style="font-size:12px"><a href="#" onclick="window.__triPng();return false">save PNG</a> &nbsp; <a href="#" onclick="window.__triChart();return false">✕ close</a></span></div><div id="triHost"></div>';
     document.body.appendChild(box);
     document.getElementById("triUpper").addEventListener("change", e=>{ triUpper = e.target.value; render(); });
+    document.getElementById("triLower").addEventListener("change", e=>{ triLower = e.target.value; render(); });
     document.getElementById("triAlt").addEventListener("change", e=>{ triAlt = e.target.value.trim(); render(); });
   }
-  box.style.display = "block"; document.getElementById("triUpper").value = triUpper;
+  box.style.display = "block"; document.getElementById("triUpper").value = triUpper; document.getElementById("triLower").value = triLower;
   const host = document.getElementById("triHost"), d = triData();
   if(!d){ host.innerHTML = '<div style="padding:30px;color:#52525b;font-size:13px">Click DCombo, then click a row whose pattern ends in a triangle (its trendlines are drawn); this chart follows the selected row.</div>'; return; }
   const W = 1100, H = 650, ML = 72, MR = 30, MT = 46, MB = 84, NS = "http://www.w3.org/2000/svg", lg = d.calc.log;
@@ -4277,8 +4284,8 @@ function renderTriChart(){
   cg.appendChild(mk("line",{x1:ML,y1:Y(thr),x2:W-MR,y2:Y(thr),stroke:"#64748b","stroke-width":1.2,"stroke-dasharray":"2 4"}));
   // trendlines: lower a-c, upper (b-d or 0-b), each from its first point to the apex (or only between its two points when the lines do not meet after e)
   const seg = (k1,tt,vv,dash,col,w)=>cg.appendChild(mk("line",{x1:X(T[k1]),y1:Y(V[k1]),x2:X(tt),y2:Y(vv),stroke:col||LC,"stroke-width":w||1.4,"stroke-dasharray":dash||"6 4"}));
-  if(ap){ seg(1,ap.ta,ap.va); seg(calc.upFrom,ap.ta,ap.va); }
-  else { seg(1,T[3],V[3]); const k2 = calc.upFrom===0 ? 2 : 4; seg(calc.upFrom,T[k2],V[k2]); }
+  if(ap){ seg(calc.loFrom,ap.ta,ap.va); seg(calc.upFrom,ap.ta,ap.va); }
+  else { seg(calc.loFrom,T[calc.loTo],V[calc.loTo]); const k2 = calc.upFrom===0 ? 2 : 4; seg(calc.upFrom,T[k2],V[k2]); }
   if(al){ cg.appendChild(mk("line",{x1:X(al.a.t),y1:Y(al.a.v),x2:X(al.ta),y2:Y(al.va),stroke:LC,"stroke-width":1.2,"stroke-dasharray":"2 4",opacity:.8})); cg.appendChild(mk("circle",{cx:X(al.a.t),cy:Y(al.a.v),r:6,fill:"#fff",stroke:LC,"stroke-width":2})); txt({x:X(al.a.t),y:Y(al.a.v)+22,"text-anchor":"middle","font-size":13,"font-weight":700,fill:"#4c1d95"},"a′  "+triFmt(al.a.v)); }
   cg.appendChild(mk("polyline",{points:T.map((t,k)=>X(t).toFixed(1)+","+Y(V[k]).toFixed(1)).join(" "),fill:"none",stroke:LC,"stroke-width":2.4,"stroke-linejoin":"round"}));
   if(now) cg.appendChild(mk("line",{x1:X(T[5]),y1:Y(V[5]),x2:X(now.t),y2:Y(now.v),stroke:"#dc2626","stroke-width":2.4}));
@@ -4299,7 +4306,7 @@ function renderTriChart(){
   txt({x:ML+6,y:(Y(thr)<H-MB-16 ? Y(thr)-6 : Y(thr)+14),"font-size":12,fill:"#475569"},"e "+(d.dir<0?"−":"+")+" one widest leg ("+triFmt(widest)+") ≈ "+triFmt(thr));
   const sg = (sl)=>Math.abs(sl*(T[5]-T[2]))<0.02*L[0] ? "flat" : sl>0 ? "up" : "down", s1 = sg(d.sbd), s2 = sg(d.sac);
   const nm = ["a","b","c","d","e"], big = L.indexOf(widest), sm = L.indexOf(small);
-  const summ = nm.map((n,i)=>n+" "+triFmt(L[i])+(i===big?" (longest)":"")+(i===sm?" (smallest)":"")).join(" · ")+" · "+(s1===s2 ? "both lines slope "+s1 : "lines slope "+s2+" (a–c) and "+s1+" (b–d)")+" · upper line "+(triUpper==="0b"?"0–b":"b–d")+", "+(lg?"straight on the log chart":"straight in price");
+  const summ = nm.map((n,i)=>n+" "+triFmt(L[i])+(i===big?" (longest)":"")+(i===sm?" (smallest)":"")).join(" · ")+" · "+(s1===s2 ? "both lines slope "+s1 : "lines slope "+s2+" ("+TRI_LO[triLower][2]+") and "+s1+" (b–d)")+" · upper line "+(triUpper==="0b"?"0–b":"b–d")+", "+(lg?"straight on the log chart":"straight in price");
   txt({x:ML,y:H-14,"font-size":12,fill:"#475569"},summ);
   const tn = TAB_NAMES[activeTab] || activeTab, isReal = /real/.test(activeTab);
   txt({x:ML,y:26,"font-size":17,"font-weight":700,fill:"#0f172a"},(d.tri.cls ? d.tri.cls+" triangle" : "Triangle")+" "+names[0]+"→e ("+tn+" pivots, "+(isReal?"Oct-2026 $":"nominal")+"): lines converge to the apex");
