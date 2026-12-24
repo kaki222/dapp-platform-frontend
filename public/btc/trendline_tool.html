@@ -1731,11 +1731,13 @@ const NEELY3 = (function(){
       const varn = b<=a ? "Horizontal" : (same ? "Running" : "Irregular"); this.cls = varn;
       this.add("TL","5-28 lines", varn==="Running" ? "Running: both trendlines slope the same way" : "trendlines go in opposite directions (or one is flat)", varn==="Running" ? same : !same, true,
         "slopes "+(sg(sbd)>0?"up":sg(sbd)<0?"down":"flat")+" (b-d) and "+(sg(sac)>0?"up":sg(sac)<0?"down":"flat")+" ("+(pick?pick.o[2]:"a–c")+")", "same-direction lines need b longer than a (Running)");
-      { const kk = L.indexOf(Math.max.apply(null,L)), mid = (P(kk).v+P(kk+1).v)/2, lim = 0.309*L[kk], inBox = apexV!==null && Math.abs(apexV-mid)<=lim;
-        this.add("TAP","5-29 apex (Limiting)","the apex price falls within 61.8% of the longest segment, centred in its middle (Limiting); otherwise the Triangle is Non-Limiting", inBox, false,
-          apexV!==null ? "apex "+f(apexV)+" vs box "+f(mid-lim)+" … "+f(mid+lim)+" (longest leg "+"abcde"[kk]+" = "+f(L[kk])+")" : "no apex: the lines do not converge");
-        const limBy = {}; ["ac","ce","ae"].forEach(k=>{ const o = OPP[k], g2 = gapOf(o,t2), g5 = gapOf(o,t5), av = (g2>g5 && g5>0) ? at(P(2),sbd,t2+g2/(g2-g5)*(t5-t2)) : null; limBy[k] = {apexV:av, inBox: av!==null && Math.abs(av-mid)<=lim}; }); this.limBy = limBy; this.box = [mid-lim, mid+lim];
-        this.limiting = inBox; this.limTxt = inBox ? "Limiting (apex inside the price box)" : "Non-Limiting ("+(apexV===null?"no apex":"apex "+f(apexV)+" is outside the box "+f(mid-lim)+" … "+f(mid+lim))+")"; }
+      { const T0 = P(0).t, TT = t5-T0, DAY = 86400000, oks = {};
+        const ev = (apT)=>{ if(apT===null) return {apexT:null, ratio:null, ok:false, why:"no apex (the lines do not converge)"}; const r = (apT-t5)/TT; return {apexT:apT, ratio:r, ok:(r>=0.2 && r<=0.4), why:(r<0.2 ? "before 20%: congestion into the apex" : r>0.4 ? "after 40%" : "between 20% and 40%")}; };
+        const limBy = {}; ["ac","ce","ae"].forEach(k=>{ const o = OPP[k], g2 = gapOf(o,t2), g5 = gapOf(o,t5), apT = (g2>g5 && g5>0) ? t2+g2/(g2-g5)*(t5-t2) : null; limBy[k] = ev(apT); limBy[k].apexV = apT===null ? null : at(P(2),sbd,apT); }); this.limBy = limBy; this.box = null; this.TT = TT;
+        const cur = pick ? limBy[pick.k] : limBy.ac; const fmtD = t=>new Date(t).toISOString().slice(0,10);
+        this.add("TAP","5-30 apex time (Limiting)","the apex falls between 20% and 40% of the triangle's duration after the end of wave e (earlier or later = Non-Limiting)", cur.ok, false,
+          cur.apexT!==null ? "apex "+fmtD(cur.apexT)+" = "+Math.round((cur.apexT-t5)/DAY)+" days after e = "+Math.round(cur.ratio*100)+"% of the "+Math.round(TT/DAY)+"-day triangle ("+cur.why+")" : cur.why);
+        this.limiting = cur.ok; this.limTxt = (cur.ok ? "Limiting" : "Non-Limiting")+" ("+(cur.apexT!==null ? "apex "+Math.round(cur.ratio*100)+"% of the triangle's duration after e: "+cur.why : cur.why)+")"; }
       if(varn==="Horizontal"){
         this.add("TD","5-29","wave d is smaller than wave c", d<c, true, "d = "+f(d)+" · c = "+f(c));
         this.add("TE2","5-29","wave e is smaller than wave d", e<d, true, "e = "+f(e)+" · d = "+f(d));
@@ -4188,7 +4190,7 @@ const TRI_LO = {ac:[1,3,"a–c"], ce:[3,5,"c–e"], ae:[1,5,"a–e"]};
 function triFmt(n){ return Math.round(n).toLocaleString("en-US"); }
 // apex of a triangle's converging trendlines. Follows the chart: on a LOG chart the lines are straight in log price (as you draw them), otherwise in straight price.
 // upper line = b-d (Neely's base line) or 0-b (start through b); lower line = a-c. altDate = another "a" (e.g. the first higher low) -> a second apex: together they bound the apex ZONE.
-function limOf(z){ const b = z && z.limBy && z.limBy[triLower]; if(!b) return z && z.limTxt ? z.limTxt.split(" (")[0] : ""; return (b.inBox ? "Limiting" : "Non-Limiting")+" ("+TRI_LO[triLower][2]+" apex "+(b.apexV===null ? "none" : Math.round(b.apexV).toLocaleString("en-US"))+(b.inBox?" inside":" outside")+" the box "+Math.round(z.box[0]).toLocaleString("en-US")+"–"+Math.round(z.box[1]).toLocaleString("en-US")+")"; }
+function limOf(z){ const b = z && z.limBy && z.limBy[triLower]; if(!b) return z && z.limTxt ? z.limTxt.split(" (")[0] : ""; return (b.ok ? "Limiting" : "Non-Limiting")+" ("+TRI_LO[triLower][2]+" apex "+(b.ratio===null ? "none" : Math.round(b.ratio*100)+"% of the triangle's duration after e: "+b.why)+")"; }
 function triApexCalc(tp, ser, upper, altDate){
   const lg = isLog(), f = v=>lg ? Math.log(v) : v, g = y=>lg ? Math.exp(y) : y;
   const T = tp.map(q=>q.t), V = tp.map(q=>f(q.v));
