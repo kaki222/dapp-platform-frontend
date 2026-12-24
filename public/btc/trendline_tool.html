@@ -1734,6 +1734,7 @@ const NEELY3 = (function(){
       { const kk = L.indexOf(Math.max.apply(null,L)), mid = (P(kk).v+P(kk+1).v)/2, lim = 0.309*L[kk], inBox = apexV!==null && Math.abs(apexV-mid)<=lim;
         this.add("TAP","5-29 apex (Limiting)","the apex price falls within 61.8% of the longest segment, centred in its middle (Limiting); otherwise the Triangle is Non-Limiting", inBox, false,
           apexV!==null ? "apex "+f(apexV)+" vs box "+f(mid-lim)+" … "+f(mid+lim)+" (longest leg "+"abcde"[kk]+" = "+f(L[kk])+")" : "no apex: the lines do not converge");
+        const limBy = {}; ["ac","ce","ae"].forEach(k=>{ const o = OPP[k], g2 = gapOf(o,t2), g5 = gapOf(o,t5), av = (g2>g5 && g5>0) ? at(P(2),sbd,t2+g2/(g2-g5)*(t5-t2)) : null; limBy[k] = {apexV:av, inBox: av!==null && Math.abs(av-mid)<=lim}; }); this.limBy = limBy; this.box = [mid-lim, mid+lim];
         this.limiting = inBox; this.limTxt = inBox ? "Limiting (apex inside the price box)" : "Non-Limiting ("+(apexV===null?"no apex":"apex "+f(apexV)+" is outside the box "+f(mid-lim)+" … "+f(mid+lim))+")"; }
       if(varn==="Horizontal"){
         this.add("TD","5-29","wave d is smaller than wave c", d<c, true, "d = "+f(d)+" · c = "+f(c));
@@ -4107,7 +4108,7 @@ function renderCbCard(){
     const col = c.status==="alive" ? "#15803d" : "#b45309";
     return '<div onclick="window.__cbPick('+k+')" style="cursor:pointer;margin:5px 0;padding:5px 7px;border:1px solid '+(on?'#9333ea':'#d4d4d8')+';border-radius:6px;background:'+(on?'#f3e8ff':'transparent')+'">'
       +'<b style="color:#7e22ce">'+x.label+'</b> · '+c.kind+' · '+(x.dirUp?'↑':'↓')+' '+fmtDate(a.t)+' → '+fmtDate(b.t)+' · <b style="color:'+col+'">'+c.status.toUpperCase()+'</b>'
-      +'<div style="font-size:11px;color:#52525b;margin-top:2px">'+c.parts.map((z,i)=>'part '+(i+1)+': '+(z.cls||z.kind)+(z.limTxt ? ' · '+z.limTxt.split(' (')[0] : '')+(z.apexT ? (()=>{ const r = triApexCalc(x.piv.slice(-6), null, triUpper, "").main; return r ? ' (apex '+new Date(r.ta).toISOString().slice(0,10)+' ≈ '+Math.round(r.va).toLocaleString('en-US')+(isLog()?', log lines':'')+')' : ''; })() : '')).join(' · ')+' · '+(x1?x1.note.replace(/^x1? = [\d.]+ = /,'x = '):'')+'</div></div>';
+      +'<div style="font-size:11px;color:#52525b;margin-top:2px">'+c.parts.map((z,i)=>'part '+(i+1)+': '+(z.cls||z.kind)+(z.limTxt ? ' · '+limOf(z) : '')+(z.apexT ? (()=>{ const r = triApexCalc(x.piv.slice(-6), null, triUpper, "").main; return r ? ' (apex '+new Date(r.ta).toISOString().slice(0,10)+' ≈ '+Math.round(r.va).toLocaleString('en-US')+(isLog()?', log lines':'')+')' : ''; })() : '')).join(' · ')+' · '+(x1?x1.note.replace(/^x1? = [\d.]+ = /,'x = '):'')+'</div></div>';
   }).join("");
   let det = "";
   if(cbSel>=0 && cbList[cbSel] && cbDet){ const c = cbList[cbSel].c;
@@ -4187,6 +4188,7 @@ const TRI_LO = {ac:[1,3,"a–c"], ce:[3,5,"c–e"], ae:[1,5,"a–e"]};
 function triFmt(n){ return Math.round(n).toLocaleString("en-US"); }
 // apex of a triangle's converging trendlines. Follows the chart: on a LOG chart the lines are straight in log price (as you draw them), otherwise in straight price.
 // upper line = b-d (Neely's base line) or 0-b (start through b); lower line = a-c. altDate = another "a" (e.g. the first higher low) -> a second apex: together they bound the apex ZONE.
+function limOf(z){ const b = z && z.limBy && z.limBy[triLower]; if(!b) return z && z.limTxt ? z.limTxt.split(" (")[0] : ""; return (b.inBox ? "Limiting" : "Non-Limiting")+" ("+TRI_LO[triLower][2]+" apex "+(b.apexV===null ? "none" : Math.round(b.apexV).toLocaleString("en-US"))+(b.inBox?" inside":" outside")+" the box "+Math.round(z.box[0]).toLocaleString("en-US")+"–"+Math.round(z.box[1]).toLocaleString("en-US")+")"; }
 function triApexCalc(tp, ser, upper, altDate){
   const lg = isLog(), f = v=>lg ? Math.log(v) : v, g = y=>lg ? Math.exp(y) : y;
   const T = tp.map(q=>q.t), V = tp.map(q=>f(q.v));
@@ -4312,7 +4314,7 @@ function renderTriChart(){
   const summ = nm.map((n,i)=>n+" "+triFmt(L[i])+(i===big?" (longest)":"")+(i===sm?" (smallest)":"")).join(" · ")+" · "+(s1===s2 ? "both lines slope "+s1 : "lines slope "+s2+" ("+TRI_LO[triLower][2]+") and "+s1+" (b–d)")+" · upper line "+(triUpper==="0b"?"0–b":"b–d")+", "+(lg?"straight on the log chart":"straight in price");
   txt({x:ML,y:H-14,"font-size":12,fill:"#475569"},summ);
   const tn = TAB_NAMES[activeTab] || activeTab, isReal = /real/.test(activeTab);
-  txt({x:ML,y:26,"font-size":17,"font-weight":700,fill:"#0f172a"},(d.tri.cls ? d.tri.cls+" triangle" : "Triangle")+(d.tri.limTxt ? " · "+d.tri.limTxt.split(" (")[0] : "")+" "+names[0]+"→e ("+tn+" pivots, "+(isReal?"Oct-2026 $":"nominal")+"): lines converge to the apex");
+  txt({x:ML,y:26,"font-size":17,"font-weight":700,fill:"#0f172a"},(d.tri.cls ? d.tri.cls+" triangle" : "Triangle")+(d.tri.limTxt ? " · "+limOf(d.tri) : "")+" "+names[0]+"→e ("+tn+" pivots, "+(isReal?"Oct-2026 $":"nominal")+"): lines converge to the apex");
   host.innerHTML = ""; host.appendChild(svg);
   document.getElementById("triTtl").textContent = d.x.label+" · "+d.c.kind;
 }
